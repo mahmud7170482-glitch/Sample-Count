@@ -248,22 +248,25 @@ object InvoiceImage {
             c.drawText(money(Calc.lineTotal(it)), x1 - 30f, base, p)
         }
 
-        // ---- Grand Total bar (slanted on the left, rounded corners)
-        val barLeft = 390f
+        // ---- Grand Total bar (slanted on the left, rounded corners); width follows the text so nothing is cut
+        val amount = money(items.sumOf { Calc.lineTotal(it) })
+        p.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        p.textSize = 58f
+        val amountW = p.measureText(amount)
+        p.textSize = 46f
+        val labelW = p.measureText("Grand Total:")
+        val barLeft = maxOf(x0, x1 - 24f - amountW - 22f - labelW - 70f)
         p.color = NAVY
         p.pathEffect = CornerPathEffect(22f)
         c.drawPath(Path().apply {
             moveTo(barLeft + 45f, barTop); lineTo(x1 + 5f, barTop); lineTo(x1 + 5f, barTop + barH); lineTo(barLeft, barTop + barH); close()
         }, p)
         p.pathEffect = null
-        val amount = money(items.sumOf { Calc.lineTotal(it) })
-        p.typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        p.textSize = 58f
         p.textAlign = Paint.Align.RIGHT
+        p.textSize = 58f
         p.color = Color.parseColor("#FFE94A")
         val textBase = barTop + 66f
         c.drawText(amount, x1 - 24f, textBase, p)
-        val amountW = p.measureText(amount)
         p.textSize = 46f
         p.color = Color.WHITE
         c.drawText("Grand Total:", x1 - 24f - amountW - 22f, textBase - 2f, p)
