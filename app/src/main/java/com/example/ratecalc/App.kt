@@ -36,6 +36,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -108,45 +113,42 @@ fun AppRoot(vm: MainViewModel, fontScale: Float, onFontScale: (Float) -> Unit) {
         if (q.isEmpty()) products else products.filter { it.name.contains(q, ignoreCase = true) }
     }
 
+    val searchFocus = remember { FocusRequester() }
+    val dark = isSystemInDarkTheme()
+    val screenBrush: Brush = if (dark) SolidColor(MaterialTheme.colorScheme.background)
+        else Brush.verticalGradient(listOf(Color(0xFFE6EEFF), Color(0xFFF7F9FD)))
+
+    Box(Modifier.fillMaxSize().background(screenBrush)) {
     Scaffold(
         modifier = Modifier.imePadding(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         topBar = {
-            Row(
-                Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    Modifier.size(48.dp).clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .clickable { showProfiles = true },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.Person, "Profiles", tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                }
-                Spacer(Modifier.width(14.dp))
-                Text(
-                    profile?.name ?: "…",
-                    modifier = Modifier.weight(1f),
-                    fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, maxLines = 2
-                )
-                if (tab == 1) {
-                    IconButton(onClick = { focus.clearFocus() }) { Icon(Icons.Default.Check, "Done") }
-                } else {
-                    IconButton(onClick = { showTitleDate = true }) { Icon(Icons.Default.Edit, "Change date") }
-                }
-                IconButton(onClick = { showInvoice = true }) { Icon(Icons.Default.Share, "Invoice") }
-                Box {
-                    IconButton(onClick = { showMenu = true }) { Icon(Icons.Default.MoreVert, "Menu") }
-                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                        DropdownMenuItem(text = { Text("Profiles") }, onClick = { showMenu = false; showProfiles = true })
-                        DropdownMenuItem(text = { Text("Rename profile") }, onClick = { showMenu = false; renameTitle = true })
-                        DropdownMenuItem(text = { Text("Font size") }, onClick = { showMenu = false; showFont = true })
-                        DropdownMenuItem(text = { Text("Export / Import rates") }, onClick = { showMenu = false; showRates = true })
-                        DropdownMenuItem(text = { Text("Backup & restore") }, onClick = { showMenu = false; showBackup = true })
+            val today = formatDay(System.currentTimeMillis())
+            GradientHeader(
+                title = profile?.name ?: "…",
+                subtitle = if (profile?.name == today) "Today" else "Tap the calendar to change the date",
+                onCalendar = { showTitleDate = true },
+                actions = {
+                    if (tab == 1) {
+                        HeaderIcon(onClick = { focus.clearFocus() }) { Icon(Icons.Default.Check, "Done", tint = Color.White) }
+                    }
+                    HeaderIcon(onClick = { if (tab == 2) tab = 0 else runCatching { searchFocus.requestFocus() } }) {
+                        Icon(Icons.Default.Search, "Search", tint = Color.White)
+                    }
+                    HeaderIcon(onClick = { showInvoice = true }) { Icon(Icons.Default.Share, "Invoice", tint = Color.White) }
+                    Box {
+                        HeaderIcon(onClick = { showMenu = true }) { Icon(Icons.Default.MoreVert, "Menu", tint = Color.White) }
+                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                            DropdownMenuItem(text = { Text("Add product") }, onClick = { showMenu = false; showAdd = true })
+                            DropdownMenuItem(text = { Text("Profiles") }, onClick = { showMenu = false; showProfiles = true })
+                            DropdownMenuItem(text = { Text("Rename profile") }, onClick = { showMenu = false; renameTitle = true })
+                            DropdownMenuItem(text = { Text("Font size") }, onClick = { showMenu = false; showFont = true })
+                            DropdownMenuItem(text = { Text("Export / Import rates") }, onClick = { showMenu = false; showRates = true })
+                            DropdownMenuItem(text = { Text("Backup & restore") }, onClick = { showMenu = false; showBackup = true })
+                        }
                     }
                 }
-            }
+            )
         },
         bottomBar = {
             Column {
@@ -159,31 +161,14 @@ fun AppRoot(vm: MainViewModel, fontScale: Float, onFontScale: (Float) -> Unit) {
                     onClear = { confirmClear = true }
                 )
                 // The Grand Total stays visible above the keyboard; the tab bar hides while typing.
-                if (!imeVisible) NavigationBar {
-                    NavigationBarItem(selected = tab == 0, onClick = { tab = 0 },
-                        icon = { Icon(Icons.Default.ShoppingCart, null) }, label = { Text("Calculate") })
-                    NavigationBarItem(selected = tab == 1, onClick = { tab = 1 },
-                        icon = { Icon(Icons.Default.Star, null) }, label = { Text("CC") })
-                    NavigationBarItem(selected = tab == 2, onClick = { tab = 2 },
-                        icon = { Icon(Icons.Default.Menu, null) }, label = { Text("History") })
-                }
-            }
-        },
-        floatingActionButton = {
-            if (tab != 2) {
-                FloatingActionButton(
-                    onClick = { showAdd = true },
-                    shape = RoundedCornerShape(20.dp),
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                ) { Icon(Icons.Default.Add, "Add product") }
+                if (!imeVisible) FloatingNav(selected = tab, onSelect = { tab = it })
             }
         },
         snackbarHost = { SnackbarHost(snack) }
     ) { inner ->
         Box(Modifier.padding(inner).fillMaxSize()) {
             when (tab) {
-                0 -> CalculateTab(filtered, products.isEmpty(), query, { query = it }, onTap = { qtyFor = it }, undo = undoUi)
+                0 -> CalculateTab(filtered, products.isEmpty(), query, { query = it }, onTap = { qtyFor = it }, undo = undoUi, searchFocus = searchFocus)
                 1 -> StockTab(
                     products = products,
                     query = query,
@@ -191,7 +176,8 @@ fun AppRoot(vm: MainViewModel, fontScale: Float, onFontScale: (Float) -> Unit) {
                     onEdit = { editing = it },
                     onValue = { p, v -> vm.setQty(p, Calc.qtyFromStock(p, v)) },
                     onClearRequest = { clearCcFor = it },
-                    undo = undoUi
+                    undo = undoUi,
+                    searchFocus = searchFocus
                 )
                 else -> HistoryTab(
                     files = invoices,
@@ -202,6 +188,7 @@ fun AppRoot(vm: MainViewModel, fontScale: Float, onFontScale: (Float) -> Unit) {
                 )
             }
         }
+    }
     }
 
     if (showProfiles) {
@@ -330,18 +317,8 @@ fun AppRoot(vm: MainViewModel, fontScale: Float, onFontScale: (Float) -> Unit) {
 class UndoUi(val canUndo: Boolean, val canRedo: Boolean, val onUndo: () -> Unit, val onRedo: () -> Unit)
 
 @Composable
-fun SearchRow(query: String, onQuery: (String) -> Unit, undo: UndoUi) {
-    val on = MaterialTheme.colorScheme.primary
-    val off = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { SearchField(query, onQuery) }
-        IconButton(onClick = undo.onUndo, enabled = undo.canUndo) {
-            Text("↶", fontSize = 28.sp, color = if (undo.canUndo) on else off)
-        }
-        IconButton(onClick = undo.onRedo, enabled = undo.canRedo) {
-            Text("↷", fontSize = 28.sp, color = if (undo.canRedo) on else off)
-        }
-    }
+fun SearchRow(query: String, onQuery: (String) -> Unit, undo: UndoUi, searchFocus: FocusRequester) {
+    ModernSearchRow(query, onQuery, undo, searchFocus)
 }
 
 @Composable
@@ -353,29 +330,7 @@ fun TotalBar(
     onHistory: () -> Unit,
     onClear: () -> Unit
 ) {
-    ElevatedCard(
-        shape = RoundedCornerShape(32.dp),
-        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 6.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-    ) {
-        Row(Modifier.padding(horizontal = 24.dp, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Grand Total", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                OdometerText(money(total), fontSize = 32.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                if (showHistoryButton) {
-                    Button(onClick = onHistory, enabled = canSave) {
-                        Text("History", fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-                    }
-                }
-                TextButton(onClick = onClear) {
-                    Text(clearLabel, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                }
-            }
-        }
-    }
+    GradientTotalBar(total, showHistoryButton, clearLabel, canSave, onHistory, onClear)
 }
 
 @Composable
@@ -426,40 +381,34 @@ fun CalculateTab(
     query: String,
     onQuery: (String) -> Unit,
     onTap: (Product) -> Unit,
-    undo: UndoUi
+    undo: UndoUi,
+    searchFocus: FocusRequester
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item { SearchRow(query, onQuery, undo) }
+        item { SearchRow(query, onQuery, undo, searchFocus) }
         if (products.isEmpty()) {
             item {
                 EmptyHint(
-                    if (noProducts) "No products yet.\nTap + to add one, or import rates from the ⋮ menu."
+                    if (noProducts) "No products yet.\nOpen the ⋮ menu and choose Add product, or import rates there."
                     else "No products match your search."
                 )
             }
         }
         items(products, key = { it.id }) { p ->
-            ElevatedCard(
-                onClick = { onTap(p) },
-                shape = RoundedCornerShape(28.dp),
-                colors = cardColors(),
-                elevation = CardDefaults.elevatedCardElevation(defaultElevation = 3.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(Modifier.padding(horizontal = 22.dp, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(p.name, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(4.dp))
-                        Text("Rate: ${money(p.rate)}", fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.height(4.dp))
-                        Text("Total: ${money(Calc.lineTotal(p))}", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                    }
-                    QtyBadge("Qty: ${Calc.qtyLabel(p)}")
+            SoftCard(onClick = { onTap(p) }) {
+                ProductAvatar(p.name)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(p.name, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(2.dp))
+                    Text("Rate: ${money(p.rate)}", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Total: ${money(Calc.lineTotal(p))}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 }
+                QtyBadge("Qty: ${Calc.qtyLabel(p)}")
             }
         }
     }
@@ -473,7 +422,8 @@ fun StockTab(
     onEdit: (Product) -> Unit,
     onValue: (Product, Double) -> Unit,
     onClearRequest: (Product) -> Unit,
-    undo: UndoUi
+    undo: UndoUi,
+    searchFocus: FocusRequester
 ) {
     val q = query.trim()
     val items = if (q.isEmpty()) products else products.filter { it.name.contains(q, ignoreCase = true) }
@@ -482,7 +432,7 @@ fun StockTab(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item { SearchRow(query, onQuery, undo) }
+        item { SearchRow(query, onQuery, undo, searchFocus) }
         if (items.isEmpty()) item { EmptyHint("No products found.") }
         items(items, key = { it.id }) { p ->
             StockCard(p, onEdit = { onEdit(p) }, onValue = { onValue(p, it) }, onClear = { onClearRequest(p) })
@@ -503,50 +453,45 @@ fun StockCard(p: Product, onEdit: () -> Unit, onValue: (Double) -> Unit, onClear
         val typedQty = text.toDoubleOrNull()?.let { Calc.qtyFromStock(p, it) } ?: 0
         if (typedQty != p.quantity) text = initial
     }
-    ElevatedCard(
-        shape = RoundedCornerShape(28.dp),
-        colors = cardColors(),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 3.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(Modifier.padding(horizontal = 22.dp, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(p.name, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false))
-                    IconButton(onClick = onEdit) {
-                        Icon(Icons.Default.Edit, "Edit ${p.name}", tint = MaterialTheme.colorScheme.primary)
-                    }
+    SoftCard {
+        ProductAvatar(p.name)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(p.name, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                Box(Modifier.size(32.dp).clip(CircleShape).clickable(onClick = onEdit), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Edit, "Edit ${p.name}", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                 }
-                Text(
-                    "Tablets per $label: ${num(if (isPot) p.pot else p.cc)}",
-                    fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Total $label: ${String.format(java.util.Locale.US, "%.2f", value)}",
-                    fontSize = 19.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary
-                )
             }
-            Spacer(Modifier.width(8.dp))
-            OutlinedTextField(
-                value = text,
-                onValueChange = { s ->
-                    val clean = s.filter { c -> c.isDigit() || c == '.' }.take(8)
-                    text = clean
-                    onValue(clean.toDoubleOrNull() ?: 0.0)
-                },
-                label = { Text(label) },
-                singleLine = true,
-                shape = RoundedCornerShape(24.dp),
-                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 19.sp),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                trailingIcon = {
-                    if (text.isNotEmpty()) {
-                        IconButton(onClick = onClear) { Icon(Icons.Default.Close, "Clear") }
-                    }
-                },
-                modifier = Modifier.width(150.dp)
+            Text(
+                "Tablets per $label: ${num(if (isPot) p.pot else p.cc)}",
+                fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "Total $label: ${String.format(java.util.Locale.US, "%.2f", value)}",
+                fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary
             )
         }
+        Spacer(Modifier.width(8.dp))
+        OutlinedTextField(
+            value = text,
+            onValueChange = { s ->
+                val clean = s.filter { c -> c.isDigit() || c == '.' }.take(8)
+                text = clean
+                onValue(clean.toDoubleOrNull() ?: 0.0)
+            },
+            label = { Text(label) },
+            singleLine = true,
+            shape = RoundedCornerShape(22.dp),
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 17.sp),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            trailingIcon = {
+                if (text.isNotEmpty()) {
+                    IconButton(onClick = onClear) { Icon(Icons.Default.Close, "Clear") }
+                }
+            },
+            modifier = Modifier.width(128.dp)
+        )
     }
 }
