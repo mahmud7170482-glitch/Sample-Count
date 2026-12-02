@@ -16,13 +16,23 @@ android {
         versionName = "2.0"
     }
 
+    // One fixed signing key, so every build can be installed over the previous one.
+    signingConfigs {
+        create("fixed") {
+            storeFile = file("sample-count.jks")
+            storePassword = "samplecount"
+            keyAlias = "samplecount"
+            keyPassword = "samplecount"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             isDebuggable = false
-            // Signed with the debug key so the APK installs directly. Use your own keystore for Play Store.
-            signingConfig = signingConfigs.getByName("debug")
+            // Signed with the fixed key above (not a new random debug key on every GitHub build).
+            signingConfig = signingConfigs.getByName("fixed")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
