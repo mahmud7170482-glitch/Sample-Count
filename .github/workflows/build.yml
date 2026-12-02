@@ -1,7 +1,6 @@
 name: Build APK
+# Starts only when you press "Run workflow" in the Actions tab.
 on:
-  push:
-    branches: [main, master]
   workflow_dispatch:
 jobs:
   build:
