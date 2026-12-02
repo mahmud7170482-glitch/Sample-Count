@@ -400,7 +400,7 @@ fun CalculateTab(
         }
         items(products, key = { it.id }) { p ->
             SoftCard(onClick = { onTap(p) }) {
-                ProductAvatar(p.name)
+                ProductAvatar(p)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(p.name, fontSize = 19.sp, fontWeight = FontWeight.Bold)
@@ -454,7 +454,7 @@ fun StockCard(p: Product, onEdit: () -> Unit, onValue: (Double) -> Unit, onClear
         if (typedQty != p.quantity) text = initial
     }
     SoftCard {
-        ProductAvatar(p.name)
+        ProductAvatar(p)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

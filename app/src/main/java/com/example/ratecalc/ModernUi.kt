@@ -49,6 +49,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -197,17 +199,43 @@ fun SoftCard(onClick: (() -> Unit)? = null, content: @Composable RowScope.() -> 
     Row(m.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, content = content)
 }
 
-private val AvatarEmoji = listOf("💉", "💊", "🧴", "🧪", "🩹", "💧")
-private val AvatarTint = listOf<Long>(0xFFE3F0FF, 0xFFF1E6FF, 0xFFE6F8DD, 0xFFFFEFD9, 0xFFFFE6EC, 0xFFDDF6F8)
-
-/** Round pastel badge with a small medicine picture; the picture depends on the product name. */
+/** Violet capsule: used for tablets, both "Normal" and "CC" products. */
 @Composable
-fun ProductAvatar(name: String) {
-    val i = (name.hashCode() and 0x7fffffff) % AvatarEmoji.size
+private fun TabletPicture() {
+    Canvas(Modifier.size(30.dp)) {
+        rotate(-40f) {
+            val h = size.height * 0.46f
+            val top = (size.height - h) / 2f
+            val corner = CornerRadius(h / 2f, h / 2f)
+            drawRoundRect(Color(0xFF7C4DDB), Offset(0f, top), Size(size.width, h), corner)
+            clipRect(left = size.width / 2f) {
+                drawRoundRect(Color(0xFFE4D8FF), Offset(0f, top), Size(size.width, h), corner)
+            }
+            drawRoundRect(Color.White.copy(alpha = 0.35f), Offset(size.width * 0.14f, top + h * 0.14f), Size(size.width * 0.72f, h * 0.2f), CornerRadius(h / 6f, h / 6f))
+        }
+    }
+}
+
+/** Green jar with a lid and a label: used for products sold as "Pot". */
+@Composable
+private fun PotPicture() {
+    Canvas(Modifier.size(30.dp)) {
+        val w = size.width
+        val h = size.height
+        drawRoundRect(Color(0xFF2E9E5B), Offset(w * 0.2f, h * 0.06f), Size(w * 0.6f, h * 0.2f), CornerRadius(3.dp.toPx()))
+        drawRoundRect(Color(0xFF6FD08C), Offset(w * 0.1f, h * 0.24f), Size(w * 0.8f, h * 0.68f), CornerRadius(8.dp.toPx()))
+        drawRoundRect(Color.White.copy(alpha = 0.9f), Offset(w * 0.26f, h * 0.46f), Size(w * 0.48f, h * 0.28f), CornerRadius(3.dp.toPx()))
+    }
+}
+
+/** Round pastel badge: a tablet picture (Normal and CC products) or a pot picture (Pot products). */
+@Composable
+fun ProductAvatar(p: Product) {
+    val pot = Calc.stockIsPot(p)
     Box(
-        Modifier.size(56.dp).clip(CircleShape).background(Color(AvatarTint[i])),
+        Modifier.size(56.dp).clip(CircleShape).background(if (pot) Color(0xFFE6F8DD) else Color(0xFFF1E6FF)),
         contentAlignment = Alignment.Center
-    ) { Text(AvatarEmoji[i], fontSize = 26.sp) }
+    ) { if (pot) PotPicture() else TabletPicture() }
 }
 
 @Composable
