@@ -1,0 +1,56 @@
+name: Unpack update.zip
+
+# Upload a file named update.zip to the root of this repo (Add file -> Upload files).
+# This workflow unpacks it into the repo, deletes the zip, and starts the build.
+on:
+  push:
+    branches: [main, master]
+    paths: ['update.zip']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack update.zip
+        run: |
+          test -f update.zip || { echo "::error::update.zip was not found in the repo root."; exit 1; }
+          rm -rf /tmp/up && mkdir /tmp/up
+          unzip -q update.zip -d /tmp/up
+          rm -rf /tmp/up/__MACOSX
+
+          # If everything is inside one folder, use that folder as the root.
+          SRC=/tmp/up
+          if [ "$(find /tmp/up -mindepth 1 -maxdepth 1 | wc -l)" -eq 1 ] && [ -d "$(find /tmp/up -mindepth 1 -maxdepth 1)" ]; then
+            SRC="$(find /tmp/up -mindepth 1 -maxdepth 1)"
+          fi
+
+          # GitHub does not let this workflow change workflow files; update those by hand if needed.
+          if [ -d "$SRC/.github/workflows" ]; then
+            echo "::warning::.github/workflows inside the zip was skipped (change workflow files by hand)."
+            rm -rf "$SRC/.github/workflows"
+          fi
+          rm -rf "$SRC/.git" "$SRC/update.zip"
+
+          cp -a "$SRC"/. .
+          git rm -q update.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Unpack update.zip" || echo "Nothing changed."
+          git push
+
+      - name: Start the build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -f .github/workflows/build.yml ]; then
+            gh workflow run build.yml || echo "::warning::Could not start build.yml (it needs a workflow_dispatch trigger)."
+          fi
+          
