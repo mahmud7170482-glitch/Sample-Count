@@ -33,6 +33,12 @@ jobs:
           cp "$APK" SampleCount.apk
           ls -lh SampleCount.apk
 
+      - name: Show the signing key (must be the same in every build)
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          "$BT/apksigner" verify --print-certs SampleCount.apk | grep -E "Signer #1 certificate (DN|SHA-256)"
+          test -f app/sample-count.jks && echo "Fixed key file: found" || echo "::warning::app/sample-count.jks is missing, so the build is NOT using the fixed key."
+
       - uses: actions/upload-artifact@v4
         with:
           name: RateCalculator-APK
