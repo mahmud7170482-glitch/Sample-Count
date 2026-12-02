@@ -1,16 +1,15 @@
-name: Unpack update.zip
+name: Unpack zip
 
-# Upload a file named update.zip to the root of this repo (Add file -> Upload files).
-# This workflow unpacks it into the repo, deletes the zip, and starts the build.
+# Upload any .zip file to the root of this repo (Add file -> Upload files).
+# This workflow unpacks it into the repo and deletes the zip. It does NOT start the build.
 on:
   push:
     branches: [main, master]
-    paths: ['update.zip']
+    paths: ['*.zip']
   workflow_dispatch:
 
 permissions:
   contents: write
-  actions: write
 
 jobs:
   unpack:
@@ -18,39 +17,51 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Unpack update.zip
+      - name: Unpack the zip files in the repo root
         run: |
-          test -f update.zip || { echo "::error::update.zip was not found in the repo root."; exit 1; }
-          rm -rf /tmp/up && mkdir /tmp/up
-          unzip -q update.zip -d /tmp/up
-          rm -rf /tmp/up/__MACOSX
-
-          # If everything is inside one folder, use that folder as the root.
-          SRC=/tmp/up
-          if [ "$(find /tmp/up -mindepth 1 -maxdepth 1 | wc -l)" -eq 1 ] && [ -d "$(find /tmp/up -mindepth 1 -maxdepth 1)" ]; then
-            SRC="$(find /tmp/up -mindepth 1 -maxdepth 1)"
+          shopt -s nullglob
+          zips=(*.zip)
+          if [ ${#zips[@]} -eq 0 ]; then
+            echo "::error::No .zip file was found in the repo root. Upload a zip to the root folder first."
+            exit 1
           fi
 
-          # GitHub does not let this workflow change workflow files; update those by hand if needed.
-          if [ -d "$SRC/.github/workflows" ]; then
-            echo "::warning::.github/workflows inside the zip was skipped (change workflow files by hand)."
-            rm -rf "$SRC/.github/workflows"
-          fi
-          rm -rf "$SRC/.git" "$SRC/update.zip"
+          for z in "${zips[@]}"; do
+            echo "=== Unpacking $z"
+            rm -rf /tmp/up && mkdir /tmp/up
+            unzip -q "$z" -d /tmp/up || { echo "::error::$z could not be unzipped (is it a real zip file?)"; exit 1; }
+            rm -rf /tmp/up/__MACOSX
 
-          cp -a "$SRC"/. .
-          git rm -q update.zip
+            # One top-level folder that does NOT exist in the repo yet (for example the project's own folder name)
+            # is treated as a wrapper and removed. A folder that already exists here (app, .github ...) is kept.
+            SRC=/tmp/up
+            if [ "$(find /tmp/up -mindepth 1 -maxdepth 1 | wc -l)" -eq 1 ]; then
+              ONLY="$(find /tmp/up -mindepth 1 -maxdepth 1)"
+              if [ -d "$ONLY" ] && [ ! -e "$(basename "$ONLY")" ]; then
+                case "$(basename "$ONLY")" in
+                  app|.github|src|gradle|assets|res) ;;   # real project folders: keep them
+                  *) SRC="$ONLY"; echo "Removing the wrapper folder $(basename "$ONLY")" ;;
+                esac
+              fi
+            fi
+
+            # GitHub does not let this workflow change workflow files; update those by hand if needed.
+            if [ -d "$SRC/.github/workflows" ]; then
+              echo "::warning::.github/workflows inside $z was skipped (change workflow files by hand)."
+              rm -rf "$SRC/.github/workflows"
+            fi
+            rm -rf "$SRC/.git"
+
+            echo "Files copied into the repo:"
+            (cd "$SRC" && find . -type f | sed 's#^\./#  #' | head -n 60)
+            cp -a "$SRC"/. .
+            git rm -q -f "$z"
+          done
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "Unpack update.zip" || echo "Nothing changed."
+          git commit -m "Unpack ${zips[*]}" || echo "Nothing changed."
+          git pull --rebase origin "$GITHUB_REF_NAME" || true
           git push
-
-      - name: Start the build
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ -f .github/workflows/build.yml ]; then
-            gh workflow run build.yml || echo "::warning::Could not start build.yml (it needs a workflow_dispatch trigger)."
-          fi
           
