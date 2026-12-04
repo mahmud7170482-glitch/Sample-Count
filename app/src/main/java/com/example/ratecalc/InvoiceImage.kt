@@ -102,14 +102,14 @@ object InvoiceImage {
         c.restore()
     }
 
-    private fun calendarIcon(c: Canvas, x: Float, y: Float, size: Float) {
+    private fun calendarIcon(c: Canvas, x: Float, y: Float, size: Float, main: Int = NAVY, hole: Int = Color.WHITE) {
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        p.color = NAVY
+        p.color = main
         val box = RectF(x, y + size * 0.12f, x + size, y + size)
         c.drawRoundRect(box, size * 0.14f, size * 0.14f, p)
-        p.color = Color.WHITE
+        p.color = hole
         c.drawRect(x + size * 0.1f, y + size * 0.42f, x + size * 0.9f, y + size * 0.9f, p)
-        p.color = NAVY
+        p.color = main
         for (row in 0..1) for (col in 0..3) {
             c.drawRect(
                 x + size * (0.18f + col * 0.2f), y + size * (0.5f + row * 0.2f),
@@ -230,12 +230,12 @@ object InvoiceImage {
         val cQty = 575f
         val cTotal = 725f
         val tableTop = 292f
-        val headH = 84f
-        val rowH = 58f
+        val headH = 80f
+        val rowH = 54f
         val rows = maxOf(items.size, 1)
         val tableEnd = tableTop + headH + rowH * rows
         val barTop = tableEnd + 30f
-        val barH = 116f
+        val barH = 124f
         val h = (barTop + barH + 40f).toInt()
         val wf = w.toFloat()
 
@@ -258,8 +258,8 @@ object InvoiceImage {
             quadTo(wf * 0.62f, 300f, 0f, 236f); close()
         }, p)
         p.shader = null
-        p.color = Color.argb(40, 255, 255, 255)
-        c.drawCircle(wf - 150f, 105f, 125f, p)
+        p.color = Color.argb(55, 255, 255, 255)
+        c.drawCircle(wf - 150f, 108f, 135f, p)
         capsule(c, wf - 175f, 118f, 230f, 84f, -38f, CAP_BLUE, Color.WHITE)
         capsule(c, wf - 120f, 112f, 230f, 84f, 38f, Color.WHITE, CAP_BLUE)
         c.restore()
@@ -273,11 +273,11 @@ object InvoiceImage {
         p.textAlign = Paint.Align.LEFT
         c.drawText("INVOICE", 200f, 120f, p)
         p.letterSpacing = 0f
-        p.color = Color.argb(240, 255, 255, 255)
+        p.color = Color.argb(110, 22, 8, 80)
         c.drawRoundRect(RectF(200f, 150f, 520f, 214f), 22f, 22f, p)
-        calendarIcon(c, 220f, 166f, 34f)
+        calendarIcon(c, 220f, 166f, 34f, Color.WHITE, Color.parseColor("#4527B0"))
         p.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-        p.color = PDARK
+        p.color = Color.WHITE
         val dateText = "Date: " + formatDay(time)
         shrink(p, dateText, 235f, 30f)
         c.drawText(dateText, 266f, 192f + p.textSize * 0.35f, p)
@@ -314,21 +314,27 @@ object InvoiceImage {
         c.drawRoundRect(RectF(x0, tableTop, x1, tableEnd), 26f, 26f, p)
         p.style = Paint.Style.FILL
 
-        // header: icons + text
-        val hy = tableTop + (headH - 38f) / 2
-        cartIcon(c, x0 + 28f, hy, 38f)
-        tagIcon(c, cRate + 14f, hy, 38f)
-        cubeIcon(c, cQty + 12f, hy, 38f)
-        bagIcon(c, cTotal + 14f, hy, 38f)
+        // header: icon + text, centred in each column (Item starts at the left)
         p.typeface = Typeface.create("sans-serif", Typeface.BOLD)
         p.color = Color.WHITE
-        p.textSize = 36f
+        p.textSize = 34f
         p.textAlign = Paint.Align.LEFT
-        val hb = tableTop + headH / 2 + 13f
-        c.drawText("Item", x0 + 80f, hb, p)
-        c.drawText("Rate", cRate + 64f, hb, p)
-        c.drawText("Qty", cQty + 62f, hb, p)
-        c.drawText("Total", cTotal + 64f, hb, p)
+        val hy = tableTop + (headH - 36f) / 2
+        val hb = tableTop + headH / 2 + 12f
+        val isz = 36f
+        val gap = 12f
+        fun head(icon: (Canvas, Float, Float, Float) -> Unit, text: String, startX: Float) {
+            icon(c, startX, hy, isz)
+            c.drawText(text, startX + isz + gap, hb, p)
+        }
+        fun centred(icon: (Canvas, Float, Float, Float) -> Unit, text: String, l: Float, r: Float) {
+            val gw = isz + gap + p.measureText(text)
+            head(icon, text, (l + r) / 2 - gw / 2)
+        }
+        head(this::cartIcon, "Item", x0 + 26f)
+        centred(this::tagIcon, "Rate", cRate, cQty)
+        centred(this::cubeIcon, "Qty", cQty, cTotal)
+        centred(this::bagIcon, "Total", cTotal, x1)
 
         // rows: text
         p.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
@@ -339,51 +345,48 @@ object InvoiceImage {
             c.drawText("No items selected", (x0 + x1) / 2, tableTop + headH + rowH / 2 + 12f, p)
         }
         items.forEachIndexed { i, it ->
-            val base = tableTop + headH + rowH * i + rowH / 2 + 12f
+            val base = tableTop + headH + rowH * i + rowH / 2 + 10f
             p.color = Color.parseColor("#1B1B2F")
             p.textAlign = Paint.Align.LEFT
-            shrink(p, it.name, cRate - x0 - 44f, 34f)
+            shrink(p, it.name, cRate - x0 - 44f, 30f)
             c.drawText(fit(it.name, p, cRate - x0 - 44f), x0 + 24f, base, p)
             p.textAlign = Paint.Align.RIGHT
             val rate = money(it.rate)
-            shrink(p, rate, cQty - cRate - 36f, 34f)
-            c.drawText(rate, cQty - 22f, base, p)
+            shrink(p, rate, cQty - cRate - 36f, 30f)
+            c.drawText(rate, cQty - 30f, base, p)
             p.textAlign = Paint.Align.CENTER
             val q = Calc.qtyLabel(it)
-            shrink(p, q, cTotal - cQty - 20f, 34f)
+            shrink(p, q, cTotal - cQty - 20f, 30f)
             c.drawText(q, (cQty + cTotal) / 2, base, p)
             p.textAlign = Paint.Align.RIGHT
             val t = money(Calc.lineTotal(it))
-            shrink(p, t, x1 - cTotal - 40f, 34f)
-            c.drawText(t, x1 - 22f, base, p)
+            shrink(p, t, x1 - cTotal - 40f, 30f)
+            c.drawText(t, x1 - 30f, base, p)
         }
 
-        // ---- Grand Total bar: label on the left, amount in a dark pill on the right
+        // ---- Grand Total bar: dark bar with coins + label, bright pill with the big amount on the right
         val bar = RectF(x0, barTop, x1, barTop + barH)
-        p.shader = LinearGradient(x0, 0f, x1, 0f, P1, P2, Shader.TileMode.CLAMP)
-        c.drawRoundRect(bar, 44f, 44f, p)
+        p.shader = LinearGradient(x0, 0f, x1, 0f, PDARK, Color.parseColor("#4325A8"), Shader.TileMode.CLAMP)
+        c.drawRoundRect(bar, 46f, 46f, p)
         p.shader = null
-        coinStack(c, x0 + 34f, barTop + 26f, 64f)
+        coinStack(c, x0 + 30f, barTop + 30f, 64f)
         val amount = money(items.sumOf { Calc.lineTotal(it) })
         p.typeface = Typeface.create("sans-serif", Typeface.BOLD)
         p.textAlign = Paint.Align.LEFT
-        p.textSize = 40f
-        val labelW = p.measureText("Grand Total:")
-        val labelX = x0 + 120f
-        val room = x1 - 14f - (labelX + labelW + 24f)          // space left for the amount pill
-        shrink(p, amount, room - 56f, 56f)
-        val amountSize = p.textSize
-        val amountW = p.measureText(amount)
-        val pillW = amountW + 56f
-        val pill = RectF(x1 - 14f - pillW, barTop + 14f, x1 - 14f, barTop + barH - 14f)
-        p.color = PDARK
-        c.drawRoundRect(pill, 34f, 34f, p)
         p.color = Color.WHITE
-        p.textSize = 40f
-        c.drawText("Grand Total:", labelX, barTop + barH / 2 + 14f, p)
-        p.textSize = amountSize
+        p.textSize = 38f
+        val labelX = x0 + 116f
+        val labelEnd = labelX + p.measureText("Grand Total:")
+        c.drawText("Grand Total:", labelX, barTop + barH / 2 + 13f, p)
+        val pillL = maxOf(labelEnd + 30f, x0 + (x1 - x0) * 0.42f)
+        val pill = RectF(pillL, barTop + 12f, x1 - 12f, barTop + barH - 12f)
+        p.shader = LinearGradient(pill.left, 0f, pill.right, 0f, Color.parseColor("#5A38D6"), P2, Shader.TileMode.CLAMP)
+        c.drawRoundRect(pill, 38f, 38f, p)
+        p.shader = null
+        shrink(p, amount, pill.width() - 50f, 66f)
+        p.color = Color.WHITE
         p.textAlign = Paint.Align.CENTER
-        c.drawText(amount, (pill.left + pill.right) / 2, barTop + barH / 2 + amountSize * 0.35f, p)
+        c.drawText(amount, (pill.left + pill.right) / 2, barTop + barH / 2 + p.textSize * 0.35f, p)
         return bmp
     }
 
